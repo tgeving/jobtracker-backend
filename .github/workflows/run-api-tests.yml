@@ -1,0 +1,74 @@
+name: Run API Regression Tests (Pytest)
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+    branches: [main]
+
+jobs:
+  api-tests:
+    runs-on: ubuntu-latest
+
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_USER: postgres
+          POSTGRES_PASSWORD: password
+          POSTGRES_DB: jobtracker
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd pg_isready
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 5
+
+    steps:
+      - name: Checkout jobtracker-backend
+        uses: actions/checkout@v4
+        with:
+          path: jobtracker-backend
+
+      - name: Checkout jobtracker-qa-automation
+        uses: actions/checkout@v4
+        with:
+          repository: tgeving/jobtracker-qa-automation
+          token: ${{ secrets.QA_AUTOMATION_PAT }}
+          path: jobtracker-qa-automation
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Install Backend & QA Dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r jobtracker-backend/requirements.txt
+          if [ -f jobtracker-qa-automation/requirements.txt ]; then
+            pip install -r jobtracker-qa-automation/requirements.txt
+          else
+            pip install pytest requests httpx
+          fi
+
+      - name: Start FastAPI Backend
+        working-directory: jobtracker-backend
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
+        run: |
+          uvicorn app.main:app --host 127.0.0.1 --port 8000 &
+          for i in {1..30}; do
+            if curl -s http://127.0.0.1:8000/openapi.json > /dev/null; then
+              echo "FastAPI is ready"
+              break
+            fi
+            sleep 1
+          done
+
+      - name: Run Pytest API Suite
+        working-directory: jobtracker-qa-automation
+        env:
+          API_BASE_URL: http://127.0.0.1:8000
+        run: pytest tests/api -v
