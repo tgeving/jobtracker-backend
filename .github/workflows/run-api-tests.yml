@@ -46,10 +46,9 @@ jobs:
       - name: Install Backend & QA Dependencies
         run: |
           python -m pip install --upgrade pip
-          if [ -f jobtracker-backend/requirements.txt ]; then
-            pip install -r jobtracker-backend/requirements.txt
-          elif [ -f jobtracker-backend/backend/requirements.txt ]; then
-            pip install -r jobtracker-backend/backend/requirements.txt
+          REQ_FILE=$(find jobtracker-backend -maxdepth 3 -name "requirements.txt" | head -n 1)
+          if [ -n "$REQ_FILE" ]; then
+            pip install -r "$REQ_FILE"
           elif [ -f jobtracker-backend/pyproject.toml ]; then
             pip install ./jobtracker-backend
           else
@@ -67,14 +66,18 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
         run: |
-          if [ -f app/main.py ]; then
-            APP_MODULE="app.main:app"
-          elif [ -f main.py ]; then
-            APP_MODULE="main:app"
-          else
-            echo "Could not locate main.py or app/main.py in jobtracker-backend"
+          # Auto-discover whichever .py file defines `FastAPI(`
+          ENTRY_FILE=$(grep -rl --include="*.py" "FastAPI(" . | head -n 1 | sed 's|^\./||')
+          if [ -z "$ENTRY_FILE" ]; then
+            echo "Could not find a file defining FastAPI() in jobtracker-backend. Repo layout:"
+            find . -maxdepth 3 -not -path '*/.*'
             exit 1
           fi
+
+          # Convert path (e.g. backend/main.py -> backend.main:app)
+          APP_MODULE="${ENTRY_FILE%.py}"
+          APP_MODULE="${APP_MODULE//\//.}:app"
+          echo "Starting Uvicorn with $APP_MODULE"
 
           uvicorn "$APP_MODULE" --host 127.0.0.1 --port 8000 &
           for i in {1..30}; do
