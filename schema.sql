@@ -4,7 +4,7 @@ CREATE TABLE IF NOT EXISTS new_jobs_found (
     position TEXT NOT NULL,
     date_applied TEXT,
     wfh TEXT,
-    link TEXT,
+    job_link TEXT,
     notes TEXT,
     interviews TEXT,
     created_at TIMESTAMP DEFAULT CURRENT_TIMESTAMP
