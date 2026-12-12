@@ -10,11 +10,11 @@ jobs:
     if: github.event.pull_request.merged == true
     runs-on: ubuntu-latest
     steps:
-      - name: Dispatch PR to jobtracker-qa-automation
+      - name: Dispatch PR to qa-automation
         uses: peter-evans/repository-dispatch@v3
         with:
           token: ${{ secrets.QA_AUTOMATION_PAT }}
-          repository: tgeving/jobtracker-qa-automation
+          repository: tgeving/qa-automation
           event-type: source-pr-merged
           client-payload: |
             {
