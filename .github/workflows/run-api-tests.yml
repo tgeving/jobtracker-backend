@@ -31,12 +31,12 @@ jobs:
         with:
           path: jobtracker-backend
 
-      - name: Checkout jobtracker-qa-automation
+      - name: Checkout qa-automation
         uses: actions/checkout@v4
         with:
-          repository: tgeving/jobtracker-qa-automation
+          repository: tgeving/qa-automation
           token: ${{ secrets.QA_AUTOMATION_PAT }}
-          path: jobtracker-qa-automation
+          path: qa-automation
 
       - name: Set up Python
         uses: actions/setup-python@v5
@@ -55,8 +55,8 @@ jobs:
             pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic python-dotenv requests httpx
           fi
 
-          if [ -f jobtracker-qa-automation/requirements.txt ]; then
-            pip install -r jobtracker-qa-automation/requirements.txt
+          if [ -f qa-automation/requirements.txt ]; then
+            pip install -r qa-automation/requirements.txt
           else
             pip install pytest requests httpx
           fi
@@ -130,10 +130,10 @@ jobs:
           fi
 
       - name: Run Pytest API Suite
-        working-directory: jobtracker-qa-automation
+        working-directory: qa-automation
         env:
           API_BASE_URL: http://localhost:8000
-        run: pytest tests/api -v
+        run: pytest tests/jobtracker/api -v
 
       - name: Print Uvicorn Logs on Failure
         if: failure()
