@@ -79,9 +79,9 @@ jobs:
           APP_MODULE="${APP_MODULE//\//.}:app"
           echo "Starting Uvicorn with $APP_MODULE"
 
-          uvicorn "$APP_MODULE" --host 127.0.0.1 --port 8000 &
+          uvicorn "$APP_MODULE" --host 0.0.0.0 --port 8000 &
           for i in {1..30}; do
-            if curl -s http://127.0.0.1:8000/openapi.json > /dev/null; then
+            if curl -s http://localhost:8000/openapi.json > /dev/null; then
               echo "FastAPI is ready"
               break
             fi
@@ -91,5 +91,5 @@ jobs:
       - name: Run Pytest API Suite
         working-directory: jobtracker-qa-automation
         env:
-          API_BASE_URL: http://127.0.0.1:8000
+          API_BASE_URL: http://localhost:8000
         run: pytest tests/api -v
