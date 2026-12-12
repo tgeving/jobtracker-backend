@@ -66,27 +66,42 @@ jobs:
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
         run: |
-          # Auto-discover whichever .py file defines `FastAPI(`
           ENTRY_FILE=$(grep -rl --include="*.py" "FastAPI(" . | head -n 1 | sed 's|^\./||')
           if [ -z "$ENTRY_FILE" ]; then
-            echo "Could not find a file defining FastAPI() in jobtracker-backend. Repo layout:"
+            echo "Could not find a file defining FastAPI() in jobtracker-backend"
             find . -maxdepth 3 -not -path '*/.*'
             exit 1
           fi
 
-          # Convert path (e.g. backend/main.py -> backend.main:app)
+          APP_VAR=$(grep -E "[a-zA-Z0-9_]+\s*=\s*FastAPI\(" "$ENTRY_FILE" | head -n 1 | sed -E 's/\s*=.*//' | tr -d '[:space:]')
+          APP_VAR=${APP_VAR:-app}
           APP_MODULE="${ENTRY_FILE%.py}"
-          APP_MODULE="${APP_MODULE//\//.}:app"
+          APP_MODULE="${APP_MODULE//\//.}:${APP_VAR}"
           echo "Starting Uvicorn with $APP_MODULE"
 
-          uvicorn "$APP_MODULE" --host 0.0.0.0 --port 8000 &
+          uvicorn "$APP_MODULE" --host 0.0.0.0 --port 8000 > /tmp/uvicorn.log 2>&1 &
+          SERVER_PID=$!
+
+          READY=0
           for i in {1..30}; do
             if curl -s http://localhost:8000/openapi.json > /dev/null; then
               echo "FastAPI is ready"
+              READY=1
               break
+            fi
+            if ! kill -0 $SERVER_PID 2>/dev/null; then
+              echo "Uvicorn process crashed during startup"
+              cat /tmp/uvicorn.log
+              exit 1
             fi
             sleep 1
           done
+
+          if [ "$READY" -ne 1 ]; then
+            echo "Timed out waiting for FastAPI on port 8000"
+            cat /tmp/uvicorn.log
+            exit 1
+          fi
 
       - name: Run Pytest API Suite
         working-directory: jobtracker-qa-automation
