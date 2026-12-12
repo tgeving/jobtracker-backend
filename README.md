@@ -67,7 +67,7 @@ Once running:
 
 ## QA & Test Automation Integration
 
-Automated API contract verification and Pytest regression suites live in the companion repository **[`tgeving/jobtracker-qa-automation`](https://github.com/tgeving/jobtracker-qa-automation)**.
+Automated API contract verification and Pytest regression suites live in the companion repository **[`tgeving/qa-automation`](https://github.com/tgeving/qa-automation)**.
 
 - **BE Dev Agent:** Inspects diffs in this repository alongside `[http://127.0.0.1:8000/openapi.json](http://127.0.0.1:8000/openapi.json)` to generate structured Acceptance Criteria.
 - **Pytest API Suites:** Validate status codes, response payloads, and PostgreSQL state transitions against a running instance of this server.
