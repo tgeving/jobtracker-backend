@@ -52,7 +52,7 @@ jobs:
           elif [ -f jobtracker-backend/pyproject.toml ]; then
             pip install ./jobtracker-backend
           else
-            pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic
+            pip install fastapi uvicorn sqlalchemy psycopg2-binary pydantic python-dotenv requests httpx
           fi
 
           if [ -f jobtracker-qa-automation/requirements.txt ]; then
