@@ -61,10 +61,36 @@ jobs:
             pip install pytest requests httpx
           fi
 
+      - name: Initialize Database Tables
+        working-directory: jobtracker-backend
+        env:
+          DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
+        run: |
+          python - <<'EOF'
+          import glob
+          import os
+          import psycopg2
+
+          conn = psycopg2.connect(os.environ["DATABASE_URL"])
+          sql_files = sorted(glob.glob("**/*.sql", recursive=True))
+          with conn:
+              with conn.cursor() as cur:
+                  for path in sql_files:
+                      print(f"Applying {path}")
+                      with open(path, "r", encoding="utf-8") as f:
+                          cur.execute(f.read())
+          conn.close()
+          EOF
+
       - name: Start FastAPI Backend
         working-directory: jobtracker-backend
         env:
           DATABASE_URL: postgresql://postgres:password@localhost:5432/jobtracker
+          DB_HOST: localhost
+          DB_PORT: '5432'
+          DB_USER: postgres
+          DB_PASSWORD: password
+          DB_NAME: jobtracker
         run: |
           ENTRY_FILE=$(grep -rl --include="*.py" "FastAPI(" . | head -n 1 | sed 's|^\./||')
           if [ -z "$ENTRY_FILE" ]; then
@@ -108,3 +134,7 @@ jobs:
         env:
           API_BASE_URL: http://localhost:8000
         run: pytest tests/api -v
+
+      - name: Print Uvicorn Logs on Failure
+        if: failure()
+        run: cat /tmp/uvicorn.log
