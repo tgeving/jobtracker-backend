@@ -10,7 +10,7 @@ from pydantic import BaseModel
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
-# Load the .env file from the parent directory
+# Load the .env file from the parent directory 
 #load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 load_dotenv()
 
