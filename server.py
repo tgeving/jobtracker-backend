@@ -301,9 +301,14 @@ def bulk_delete_jobs(table_name: str, data: BulkDeleteModel):
 @app.post("/api/scraper/run")
 def run_scraper(data: ScraperModel):
   try:
+    backend_dir = os.path.dirname(os.path.abspath(__file__))
+    default_script_path = os.path.join(backend_dir, "scraper", "jobscraper.ts")
     script_path = os.path.abspath(
-        os.path.join(os.path.dirname(__file__), "../scraper/jobscraper.ts")
+        os.getenv("SCRAPER_SCRIPT_PATH", default_script_path)
     )
+
+    if not os.path.exists(script_path):
+      raise FileNotFoundError(f"Scraper script not found at: {script_path}")
 
     target_query = (
         data.target
@@ -322,7 +327,7 @@ def run_scraper(data: ScraperModel):
         capture_output=True,
         text=True,
         shell=True,
-        cwd=os.path.abspath(os.path.join(os.path.dirname(__file__), "..")),
+        cwd=backend_dir,
     )
 
     return {
@@ -332,16 +337,9 @@ def run_scraper(data: ScraperModel):
   except subprocess.CalledProcessError as e:
     error_output = e.stderr or e.stdout or "Unknown subprocess error"
     print(f"❌ Scraper Subprocess STDERR:\n{error_output}")
-    
     raise HTTPException(
         status_code=500, detail=f"Scraper script failed: {error_output}"
     )
   except Exception as e:
     print(f"❌ Unexpected server error during scraper trigger: {str(e)}")
     raise HTTPException(status_code=500, detail=str(e))
-
-
-if __name__ == "__main__":
-  import uvicorn
-
-  uvicorn.run("server:app", host="127.0.0.1", port=8000, reload=True)
