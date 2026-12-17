@@ -6,12 +6,12 @@ from pathlib import Path
 from dotenv import load_dotenv
 from fastapi import FastAPI, HTTPException, status
 from fastapi.middleware.cors import CORSMiddleware
-from pydantic import BaseModel
+from pydantic import BaseModel, Field
 import psycopg2
 from psycopg2.extras import RealDictCursor
 
-# Load the .env file from the parent directory 
-#load_dotenv(Path(__file__).resolve().parent.parent / ".env")
+# Load the .env file from the parent directory
+# load_dotenv(Path(__file__).resolve().parent.parent / ".env")
 load_dotenv()
 
 app = FastAPI()
@@ -48,6 +48,7 @@ class JobModel(BaseModel):
   wfh: str | None = None
   notes: str | None = None
   job_link: str | None = None
+  unemployment: bool = Field(default=False)
 
 
 class MoveJobModel(BaseModel):
@@ -56,6 +57,7 @@ class MoveJobModel(BaseModel):
   company: str
   position: str
   row_id: str
+  unemployment: bool = Field(default=False)
 
 
 class BulkDeleteModel(BaseModel):
@@ -96,6 +98,8 @@ def get_all_jobs():
 
     all_items.sort(key=lambda x: x["id"], reverse=True)
     return {"total": len(all_items), "items": all_items}
+  except HTTPException:
+    raise
   except Exception as e:
     raise HTTPException(status_code=500, detail=str(e))
   finally:
@@ -117,6 +121,8 @@ def get_jobs_by_table(table_name: str):
     )
     rows = cursor.fetchall()
     return {"total": len(rows), "items": rows}
+  except HTTPException:
+    raise
   except Exception as e:
     raise HTTPException(status_code=500, detail=str(e))
   finally:
@@ -138,7 +144,7 @@ def move_job(data: MoveJobModel):
   cursor = conn.cursor()
   try:
     cursor.execute(
-        f"SELECT company, position, date_applied, wfh, notes, job_link FROM"
+        f"SELECT company, position, date_applied, wfh, notes, job_link, unemployment FROM"
         f" {data.source_table} WHERE id = %s;",
         (data.row_id,),
     )
@@ -157,8 +163,8 @@ def move_job(data: MoveJobModel):
 
     cursor.execute(
         f"""
-            INSERT INTO {data.target_table} (company, position, date_applied, wfh, notes, job_link)
-            VALUES (%s, %s, %s, %s, %s, %s);
+            INSERT INTO {data.target_table} (company, position, date_applied, wfh, notes, job_link, unemployment)
+            VALUES (%s, %s, %s, %s, %s, %s, %s);
             """,
         (
             row["company"],
@@ -167,6 +173,7 @@ def move_job(data: MoveJobModel):
             row["wfh"],
             row["notes"],
             row["job_link"],
+            row["unemployment"],
         ),
     )
 
@@ -177,6 +184,9 @@ def move_job(data: MoveJobModel):
         "status": "success",
         "message": f"Moved job from {data.source_table} to {data.target_table}",
     }
+  except HTTPException:
+    conn.rollback()
+    raise
   except Exception as e:
     conn.rollback()
     raise HTTPException(status_code=500, detail=str(e))
@@ -195,8 +205,8 @@ def create_job(table_name: str, job: JobModel):
   try:
     cursor.execute(
         f"""
-            INSERT INTO {table_name} (company, position, date_applied, wfh, notes, job_link)
-            VALUES (%s, %s, %s, %s, %s, %s) RETURNING id;
+            INSERT INTO {table_name} (company, position, date_applied, wfh, notes, job_link, unemployment)
+            VALUES (%s, %s, %s, %s, %s, %s, %s) RETURNING id;
             """,
         (
             job.company,
@@ -205,11 +215,15 @@ def create_job(table_name: str, job: JobModel):
             job.wfh,
             job.notes,
             job.job_link,
+            job.unemployment,
         ),
     )
     new_id = cursor.fetchone()["id"]
     conn.commit()
     return {"status": "success", "id": new_id}
+  except HTTPException:
+    conn.rollback()
+    raise
   except Exception as e:
     conn.rollback()
     raise HTTPException(status_code=500, detail=str(e))
@@ -229,7 +243,7 @@ def update_job(table_name: str, job_id: int, job: JobModel):
     cursor.execute(
         f"""
             UPDATE {table_name}
-            SET company = %s, position = %s, date_applied = %s, wfh = %s, notes = %s, job_link = %s
+            SET company = %s, position = %s, date_applied = %s, wfh = %s, notes = %s, job_link = %s, unemployment = %s
             WHERE id = %s;
             """,
         (
@@ -239,11 +253,15 @@ def update_job(table_name: str, job_id: int, job: JobModel):
             job.wfh,
             job.notes,
             job.job_link,
+            job.unemployment,
             job_id,
         ),
     )
     conn.commit()
     return {"status": "success", "message": "Job updated successfully"}
+  except HTTPException:
+    conn.rollback()
+    raise
   except Exception as e:
     conn.rollback()
     raise HTTPException(status_code=500, detail=str(e))
@@ -263,6 +281,9 @@ def delete_job(table_name: str, job_id: int):
     cursor.execute(f"DELETE FROM {table_name} WHERE id = %s;", (job_id,))
     conn.commit()
     return {"status": "success", "message": "Job deleted successfully"}
+  except HTTPException:
+    conn.rollback()
+    raise
   except Exception as e:
     conn.rollback()
     raise HTTPException(status_code=500, detail=str(e))
@@ -275,7 +296,7 @@ def delete_job(table_name: str, job_id: int):
 def bulk_delete_jobs(table_name: str, data: BulkDeleteModel):
   if table_name not in VALID_TABLES:
     raise HTTPException(status_code=400, detail="Invalid table name")
-  
+
   if not data.ids:
     raise HTTPException(status_code=400, detail="No IDs provided for bulk deletion")
 
@@ -284,11 +305,14 @@ def bulk_delete_jobs(table_name: str, data: BulkDeleteModel):
   try:
     cursor.execute(
         f'DELETE FROM "{table_name}" WHERE id = ANY(%s);',
-        (data.ids,)
+        (data.ids,),
     )
     conn.commit()
     deleted_count = cursor.rowcount
     return {"success": True, "deletedCount": deleted_count}
+  except HTTPException:
+    conn.rollback()
+    raise
   except Exception as e:
     conn.rollback()
     raise HTTPException(status_code=500, detail=str(e))
@@ -340,6 +364,9 @@ def run_scraper(data: ScraperModel):
     raise HTTPException(
         status_code=500, detail=f"Scraper script failed: {error_output}"
     )
+  except HTTPException:
+    raise
   except Exception as e:
     print(f"❌ Unexpected server error during scraper trigger: {str(e)}")
     raise HTTPException(status_code=500, detail=str(e))
+  
